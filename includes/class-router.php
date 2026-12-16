@@ -57,7 +57,7 @@ class Router {
 			if ( '/' === $decoded[0] && ( ! isset( $decoded[1] ) || '/' !== $decoded[1] ) ) {
 				$decoded = $root . $decoded;
 			}
-			$new = ovml_url( $decoded, $lang );
+			$new = self::separate_post_link_in( $decoded, $lang ) ?? ovml_url( $decoded, $lang );
 			return $new === $decoded ? $url : esc_url( $new );
 		};
 		$html = preg_replace_callback( '#<a\b[^>]*>#i', static function ( $m ) use ( $fix ) {
@@ -69,6 +69,59 @@ class Router {
 		return preg_replace_callback( '#<form\b[^>]*>#i', static function ( $m ) use ( $fix ) {
 			return preg_replace_callback( '#\saction=(["\'])([^"\']*)\1#i', static fn( $h ) => ' action=' . $h[1] . $fix( $h[2] ) . $h[1], $m[0] );
 		}, $html );
+	}
+
+	/**
+	 * For a link to a post written per language: this language's version (or the original when
+	 * it has none), so the link needs no 301. Null for any other URL.
+	 */
+	public static function separate_post_link_in( $url, $lang ) {
+		static $done = [];
+		$base = strtok( $url, '?#' );
+		$key  = $lang . '|' . $base;
+		if ( ! array_key_exists( $key, $done ) ) {
+			$post         = self::separate_post_for_url( $base );
+			$group        = $post ? PolylangData::group( $post ) : [];
+			$done[ $key ] = $post ? ( get_permalink( $group[ $lang ] ?? $post ) ?: null ) : null;
+		}
+		return null === $done[ $key ] ? null : $done[ $key ] . (string) strpbrk( $url, '?#' );
+	}
+
+	/**
+	 * The separate-mode post an internal URL points at, or 0. One query per request builds a
+	 * slug => IDs map; a candidate counts only when its permalink matches the URL exactly
+	 * (ignoring the language prefix, query and fragment).
+	 */
+	public static function separate_post_for_url( $url ) {
+		static $slugs = null, $hits = [];
+		$types = (array) ovml_settings()['separate_posts'];
+		$path  = (string) wp_parse_url( $url, PHP_URL_PATH );
+		if ( ! $types || '' === trim( $path, '/' ) ) {
+			return 0;
+		}
+		$plain = untrailingslashit( ovml_url( strtok( $url, '?#' ), ovml_default_language() ) );
+		if ( isset( $hits[ $plain ] ) ) {
+			return $hits[ $plain ];
+		}
+		if ( null === $slugs ) {
+			global $wpdb;
+			$in    = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+			$slugs = [];
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_name FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($in)", $types ) ) as $row ) {
+				$slugs[ strtolower( $row->post_name ) ][] = (int) $row->ID;
+			}
+		}
+		$slug  = strtolower( rawurlencode( urldecode( basename( untrailingslashit( $path ) ) ) ) );
+		$found = 0;
+		foreach ( $slugs[ $slug ] ?? [] as $id ) {
+			$link = get_permalink( $id );
+			if ( $link && untrailingslashit( ovml_url( $link, ovml_default_language() ) ) === $plain ) {
+				$found = $id;
+				break;
+			}
+		}
+		return $hits[ $plain ] = $found;
 	}
 
 	/** True while WP::parse_request() matches the (already prefix-stripped) request against the rewrite rules. */

@@ -4,7 +4,7 @@ Tags: multilingual, translation, woocommerce, hreflang, language switcher
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.4.5
+Stable tag: 1.4.6
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,6 +56,9 @@ Filters: `ovml_alternates`, `ovml_sitemap_urls`, `ovml_scan_urls`, `ovml_skip_pa
 WP-CLI: `wp ovml status`, `wp ovml import <file>`, `wp ovml export [--file=<file>]`, `wp ovml missing [--lang=<lang>] [--clear]`.
 
 == Changelog ==
+
+= 1.4.6 =
+* Improved: on a secondary-language page, a link to a post that is written per language now points straight at that language's version (or the original when there is none) instead of going through a 301 redirect.
 
 = 1.4.5 =
 * Fixed: a rewrite flush during a secondary-language request wrote the language prefix into .htaccess ("RewriteBase /pl/"), so every pretty URL returned a 500 error. The rewrite rules now always use the site root.
